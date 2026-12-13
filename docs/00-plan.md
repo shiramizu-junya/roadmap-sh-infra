@@ -55,18 +55,20 @@
 
 ### 2.2 環境準備
 
-⚠️ **未実行**: この Mac には、まだ Multipass が入っていません。インストールには管理者のパスワードが要るため、読み手に打ってもらいます。インストールできたら、AI が下の表を上から順に打って確かめ、版を記録します。
+✅ **検証済み（2026-12-13 / Multipass 1.17.2+mac / macOS 26・Apple Silicon）**: 下の表を上から順に打って確かめました。
 
-| # | コマンド（Mac のターミナルで打つ） | 役割 |
-| --- | --- | --- |
-| 1 | `brew install --cask multipass` | Multipass を入れる（パスワードを聞かれる） |
-| 2 | `multipass version` | 入ったか確かめる |
-| 3 | `multipass find` | 作れる Ubuntu の版を一覧で見る。LTS（長期サポート版）を使う |
-| 4 | `multipass launch --name check` | 試しに1台作る |
-| 5 | `multipass list` | 動いているか、IP アドレスが付いたかを見る |
-| 6 | `multipass delete --purge check` | 試しの1台を消す |
+| # | コマンド（Mac のターミナルで打つ） | 役割 | 結果 |
+| --- | --- | --- | --- |
+| 1 | `brew install --cask multipass` | Multipass を入れる（パスワードを聞かれる） | 入った（1.17.2）。`!` 付きの Claude Code からはパスワードを打てないので、ターミナル.app で打つ |
+| 2 | `multipass version` | 入ったか確かめる | `multipass 1.17.2+mac` |
+| 3 | `multipass find` | 作れる Ubuntu の版を一覧で見る。LTS（長期サポート版）を使う | 最新の LTS は 26.04 |
+| 4 | `multipass launch 26.04 --name check` | 試しに1台作る | 初回はイメージのダウンロードで数分かかる |
+| 5 | `multipass list` | 動いているか、IP アドレスが付いたかを見る | `Running` / `192.168.252.2` / `Ubuntu 26.04 LTS` |
+| 6 | `multipass exec check -- systemctl is-system-running` | 中で systemd が動いているかを見る | `running` |
+| 7 | `multipass delete --purge check` | 試しの1台を消す | `No instances found.` |
 
-- 使う Ubuntu の版は、手順3で見た LTS の最新にして、ここに記録します
+- 使う Ubuntu の版は **Ubuntu 26.04 LTS**（カーネル 7.0、aarch64）です
+- ⚠️ つまずき: Multipass を「ターミナル以外のアプリ」（例: cmux）から使うと、`No route to host` で入れないことがあります。原因は macOS の **ローカルネットワーク** の許可です。**システム設定 → プライバシーとセキュリティ → ローカルネットワーク** で、そのアプリをオンにします（根拠: https://developer.apple.com/forums/thread/811712 ）
 - 💡補足: 会社や AWS では、**Amazon Linux** という別の Linux もよく使われます。ソフトの入れ方（`apt` か `dnf` か）などが違うだけで、考え方は同じです。この違いは L2 で表にします
 
 ---
