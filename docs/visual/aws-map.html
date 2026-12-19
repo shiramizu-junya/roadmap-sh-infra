@@ -1,0 +1,405 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AWS の地図（育っていく構成図）</title>
+<style>
+  :root {
+    --bg: #f7f7f5; --card: #ffffff; --ink: #1f2328; --sub: #59636e; --line: #d0d7de;
+    --region: #6b7280; --az: #2f6fdd; --vpc: #1a7f37;
+    --pub: #e3f6e8; --pub-line: #3f9c4f; --priv: #e3eefc; --priv-line: #2f6fdd;
+    --igw: #8c4fd6; --igw-bg: #f1e8fc;
+    --hi: #fff3c4; --hi-line: #d4a72c; --stop: #ffe0e0; --stop-line: #d1242f; --run-line: #e8590c;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #16181c; --card: #1f2328; --ink: #e6edf3; --sub: #9198a1; --line: #3d444d;
+      --region: #9198a1; --az: #4c8dff; --vpc: #3fb950;
+      --pub: #12301d; --pub-line: #3fb950; --priv: #13274a; --priv-line: #4c8dff;
+      --igw: #b98cf0; --igw-bg: #2a1d40;
+      --hi: #3b3113; --hi-line: #d4a72c; --stop: #3d1518; --stop-line: #f85149; --run-line: #ff8a3d;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Hiragino Sans", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.7; }
+  header, main { max-width: 1120px; margin: 0 auto; padding: 16px 20px; }
+  h1 { font-size: 1.4rem; margin: 8px 0 4px; }
+  h2 { font-size: 1.1rem; margin: 28px 0 8px; }
+  .sub { color: var(--sub); font-size: .9rem; }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+  button { font: inherit; font-size: .9rem; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button[aria-pressed="true"] { outline: 2px solid var(--az); border-color: var(--az); }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 20px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  .msg { min-height: 2.2em; margin: 10px 0; padding: 8px 12px; border-radius: 8px; background: var(--card); border: 1px dashed var(--line); }
+  .legend { display: flex; flex-wrap: wrap; gap: 12px; font-size: .82rem; color: var(--sub); margin: 6px 0 10px; }
+  .legend span::before { content: ""; display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -1px; border: 2px solid var(--c); background: var(--b, transparent); }
+
+  /* 図 */
+  .stage { position: relative; }
+  .cover { position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center; background: color-mix(in srgb, var(--bg) 85%, transparent); backdrop-filter: blur(6px); border-radius: 12px; }
+  .cover .box { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; max-width: 460px; }
+  .cover[hidden] { display: none; }
+  .part { position: relative; cursor: pointer; transition: background .25s, border-color .25s, box-shadow .25s; }
+  .part.gone { display: none; }
+  .label { font-weight: 600; font-size: .92rem; }
+  .label small { font-weight: 400; color: var(--sub); margin-left: 4px; }
+  .internet { border: 2px solid var(--line); background: var(--card); border-radius: 999px; padding: 6px 16px; width: fit-content; margin: 0 auto 18px; }
+  .region { border: 2px solid var(--region); border-radius: 6px; padding: 12px; }
+  .vpc { border: 2px solid var(--vpc); border-radius: 6px; padding: 26px 12px 12px; margin-top: 28px; position: relative; }
+  .igw { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); background: var(--igw-bg); border: 2px solid var(--igw); color: var(--ink); border-radius: 8px; padding: 2px 12px; white-space: nowrap; }
+  .azs { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 8px; }
+  .az { border: 2px dashed var(--az); border-radius: 6px; padding: 8px; }
+  .subnet { border: 2px solid; border-radius: 6px; padding: 8px 10px; margin-top: 8px; }
+  .subnet.pub { background: var(--pub); border-color: var(--pub-line); }
+  .subnet.priv { background: var(--priv); border-color: var(--priv-line); }
+  .rt { display: inline-block; margin-top: 6px; font-size: .78rem; font-family: ui-monospace, monospace; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 1px 6px; }
+  .part.new::after { content: attr(data-since) " で増えた"; position: absolute; top: -10px; right: 8px; font-size: .7rem; background: var(--hi-line); color: #000; padding: 0 6px; border-radius: 6px; font-weight: 400; }
+    .part.selected { box-shadow: 0 0 0 3px var(--az); }
+  .part.on-path { box-shadow: 0 0 0 4px var(--run-line); }
+  .part.reached { box-shadow: 0 0 0 4px var(--run-line); }
+  .part.reached::before { content: "✅ 着いた"; position: absolute; bottom: -10px; right: 8px; font-size: .72rem; background: var(--run-line); color: #fff; padding: 0 6px; border-radius: 6px; }
+  .part.stopped { box-shadow: 0 0 0 4px var(--stop-line); }
+  .part.stopped::before { content: "✖ 届かない"; position: absolute; bottom: -10px; right: 8px; font-size: .72rem; background: var(--stop-line); color: #fff; padding: 0 6px; border-radius: 6px; }
+
+  aside { position: sticky; top: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; }
+  aside h3 { margin: 0 0 6px; font-size: 1rem; }
+  aside dt { font-weight: 600; font-size: .85rem; color: var(--sub); margin-top: 8px; }
+  aside dd { margin: 2px 0 0; font-size: .92rem; overflow-wrap: anywhere; }
+  code { font-family: ui-monospace, monospace; font-size: .88em; background: color-mix(in srgb, var(--line) 35%, transparent); padding: 0 4px; border-radius: 4px; }
+  a { color: var(--az); }
+  table { border-collapse: collapse; width: 100%; background: var(--card); font-size: .9rem; }
+  th, td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; vertical-align: top; }
+  th { background: color-mix(in srgb, var(--line) 30%, transparent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>AWS の地図（育っていく構成図）</h1>
+  <div class="sub">
+    AWS の地図（A1〜A6）の答え合わせ用のページです。回のボタンを押すと、その回までの構成図になります。黄色の札は、その回で増えた物です。
+    箱をクリックすると、右に説明が出ます。「▶」のボタンを押すと、通り道が順に光ります。
+  </div>
+  <div class="bar" id="steps" aria-label="回"></div>
+</header>
+
+<main>
+  <div class="layout">
+    <section>
+      <div class="bar" id="scenarios" aria-label="通り道を見る"></div>
+      <div class="msg" id="msg" aria-live="polite">箱をクリックするか、「▶」のボタンを押してください。</div>
+      <div class="legend">
+        <span style="--c: var(--region)">リージョン（灰の枠）</span>
+        <span style="--c: var(--az)">AZ（青の点線）</span>
+        <span style="--c: var(--vpc)">VPC（緑の枠）</span>
+        <span style="--c: var(--pub-line); --b: var(--pub)">パブリックサブネット（緑）</span>
+        <span style="--c: var(--priv-line); --b: var(--priv)">プライベートサブネット（青）</span>
+        <span style="--c: var(--igw); --b: var(--igw-bg)">インターネットゲートウェイ（紫）</span>
+      </div>
+
+      <div class="stage">
+        <div class="cover" id="cover">
+          <div class="box">
+            <p><b>先に、自分で描きましたか？</b></p>
+            <p class="sub">このページは答え合わせ用です。先に見ると、自分で描く練習になりません。まだなら、教材の「⑤ 🛠️ アウトプット」で draw.io に描いてから戻ってきてください。</p>
+            <div class="bar"><button id="reveal">描いた。答え合わせをする</button></div>
+          </div>
+        </div>
+
+        <div id="diagram">
+          <div class="part internet" data-id="internet" data-since="A1"><span class="label">🌐 インターネット<small>外の世界・あなたの Mac</small></span></div>
+
+          <div class="part region" data-id="region" data-since="A1">
+            <span class="label">🚩 リージョン <code>ap-northeast-1</code><small>アジアパシフィック（東京）</small></span>
+
+            <div class="part vpc" data-id="vpc" data-since="A1">
+              <div class="part igw" data-id="igw" data-since="A1"><span class="label">🚪 インターネットゲートウェイ</span></div>
+              <span class="label">☁️ VPC <code>a01-vpc</code><small><code>10.0.0.0/16</code></small></span>
+
+              <div class="azs">
+                <div class="part az" data-id="az1" data-since="A1">
+                  <span class="label">AZ（1つ目）<small>文字はリソースマップで確かめる</small></span>
+                  <div class="part subnet pub" data-id="pub1" data-since="A1">
+                    <span class="label">パブリックサブネット 1<small>表の区画</small></span><br>
+                    <span class="part rt" data-id="rtpub" data-since="A1">看板: 外へ → 正門 / 中 → local</span>
+                  </div>
+                  <div class="part subnet priv" data-id="priv1" data-since="A1">
+                    <span class="label">プライベートサブネット 1<small>奥の区画</small></span><br>
+                    <span class="part rt" data-id="rtpriv" data-since="A1">看板: 中 → local だけ</span>
+                  </div>
+                </div>
+                <div class="part az" data-id="az2" data-since="A1">
+                  <span class="label">AZ（2つ目）<small>1つ目とは離れた別の建物</small></span>
+                  <div class="part subnet pub" data-id="pub2" data-since="A1">
+                    <span class="label">パブリックサブネット 2<small>表の区画</small></span><br>
+                    <span class="part rt" data-id="rtpub" data-since="A1">看板: 外へ → 正門 / 中 → local</span>
+                  </div>
+                  <div class="part subnet priv" data-id="priv2" data-since="A1">
+                    <span class="label">プライベートサブネット 2<small>奥の区画</small></span><br>
+                    <span class="part rt" data-id="rtpriv" data-since="A1">看板: 中 → local だけ</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside id="detail">
+      <h3>箱の説明</h3>
+      <div class="sub">左の図の箱をクリックすると、ここに出ます。</div>
+    </aside>
+  </div>
+
+  <h2>回ごとに増えたもの</h2>
+  <table>
+    <thead><tr><th>回</th><th>増えた箱</th><th>教材</th></tr></thead>
+    <tbody id="added"></tbody>
+  </table>
+
+  <h2>成長の記録</h2>
+  <table>
+    <thead><tr><th>回</th><th>✅ できるようになったこと</th><th>📝 ひとこと（docs/notes.md から写す）</th></tr></thead>
+    <tbody id="growth"></tbody>
+  </table>
+
+  <p class="sub">中身は 2026-12-19 時点の AWS 公式ドキュメントで確かめたものです。コンソールの表示（名前・色・文字）は、あなたの画面で確かめたものが正です。</p>
+</main>
+
+<script>
+// 回。教材ができたら ready: true にして、PARTS / SCENARIOS / GROWTH に描き足す（docs/_prompt.md §0.9.4）
+const STEPS = [
+  { id: "A1", title: "A1 大きな枠", ready: true, file: "docs/03-aws/map/a01-frames.md" },
+  { id: "A2", title: "A2 サーバー（EC2）", ready: false },
+  { id: "A3", title: "A3 踏み台", ready: false },
+  { id: "A4", title: "A4 S3", ready: false },
+  { id: "A5", title: "A5 監視", ready: false },
+  { id: "A6", title: "A6 掲示板の構成図", ready: false },
+];
+
+const PARTS = {
+  internet: {
+    name: "インターネット", formal: "Internet",
+    plain: "VPC の外の世界。あなたの Mac や、ほかの人のブラウザもここにいる。",
+    analogy: "敷地の外の道路",
+    cost: "—",
+    where: "構成図では、VPC の外（ふつうは上か左）に描く。リソースマップには出てこない。",
+    src: "",
+  },
+  region: {
+    name: "リージョン", formal: "Region（例: ap-northeast-1 = アジアパシフィック（東京））",
+    plain: "AWS が世界の都市ごとに持っている、まったく別々の設備のまとまり。作った物は、作ったリージョンの中にしか見えない。",
+    analogy: "出店する都市（東京・大阪…）",
+    cost: "リージョンそのものには料金はない。中に置く物の料金は、リージョンごとに少しずつ違う。",
+    where: "コンソールの右上。迷ったら、いつも右上を見る。",
+    src: "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions-availability-zones.html",
+  },
+  az1: "az", az2: "az",
+  az: {
+    name: "アベイラビリティーゾーン（AZ）", formal: "Availability Zone",
+    plain: "1つのリージョンの中にある、離れた別々の建物（データセンター）。1つの AZ が止まっても、ほかの AZ は動き続けるように作られている。だから大事な物は2つ以上の AZ に分けて置く。",
+    analogy: "その都市の中の、離れた別々の建物",
+    cost: "AZ そのものには料金はない。",
+    where: "リソースマップでは、サブネットの名前の後ろの文字（a・c など）で示される。点線の帯としては描かれない。",
+    src: "https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions-availability-zones.html",
+  },
+  vpc: {
+    name: "VPC", formal: "Amazon Virtual Private Cloud",
+    plain: "AWS の中に作る、自分専用のネットワーク。ほかの利用者のネットワークからは切り離されている。1つのリージョンの中で、複数の AZ をまたいで広がる。",
+    analogy: "塀で囲った自分の敷地",
+    cost: "VPC そのものは無料（\"There are no additional charges for creating and using the VPC itself\"）。",
+    where: "コンソールの VPC → Your VPCs（お使いの VPC）。選んで Resource map（リソースマップ）のタブ。",
+    src: "https://aws.amazon.com/vpc/faqs/",
+  },
+  igw: {
+    name: "インターネットゲートウェイ", formal: "Internet gateway",
+    plain: "VPC とインターネットをつなぐ出入口。VPC に1つ取り付ける。ここに向かう行が看板（ルートテーブル）にある区画だけが、外と行き来できる。",
+    analogy: "敷地の正門",
+    cost: "無料（VPC の料金に含まれる。VPC FAQ）。",
+    where: "リソースマップの右の方。名前に igw を含む。",
+    src: "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html",
+  },
+  pub1: "pub", pub2: "pub",
+  pub: {
+    name: "パブリックサブネット", formal: "Public subnet",
+    plain: "インターネットゲートウェイへの直接の道が看板に書いてある区画。外に見せるサーバー（A2 の Web サーバーなど）を置く。サブネットは1つの AZ の中に収まる。",
+    analogy: "表通りに面した区画",
+    cost: "無料。",
+    where: "リソースマップで緑。線をたどると igw に着く。",
+    src: "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html",
+    quote: "\"Public subnet – The subnet has a direct route to an internet gateway.\"",
+  },
+  priv1: "priv", priv2: "priv",
+  priv: {
+    name: "プライベートサブネット", formal: "Private subnet",
+    plain: "インターネットゲートウェイへの直接の道が無い区画。外から直接さわらせたくない物（DB や、A3 の奥のサーバー）を置く。",
+    analogy: "敷地の奥の区画",
+    cost: "無料。ただし、ここから外へ出たくなって NAT ゲートウェイを足すと、1時間ごとに料金がかかる（A1 では作らない）。",
+    where: "リソースマップで青。線をたどっても igw に着かない。",
+    src: "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html",
+    quote: "\"Private subnet – The subnet does not have a direct route to an internet gateway.\"",
+  },
+  rtpub: {
+    name: "ルートテーブル（パブリック用）", formal: "Route table",
+    plain: "区画に貼ってある道案内の看板。「行き先の住所 → どこへ渡すか」の行が並ぶ。パブリック用には「VPC の中（10.0.0.0/16）→ local」と「それ以外（0.0.0.0/0）→ インターネットゲートウェイ」の2行がある。",
+    analogy: "区画ごとに貼ってある道案内の看板",
+    cost: "無料。",
+    where: "リソースマップの Route tables の列。VPC → Route tables（ルートテーブル）→ Routes（ルート）のタブで行を見る。",
+    src: "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html",
+  },
+  rtpriv: {
+    name: "ルートテーブル（プライベート用）", formal: "Route table",
+    plain: "プライベート用の看板には「VPC の中（10.0.0.0/16）→ local」の行だけがある。外へ向かう行が無いので、外とは行き来できない。中どうし（別の AZ の区画も）なら、local の行で届く。",
+    analogy: "区画ごとに貼ってある道案内の看板",
+    cost: "無料。",
+    where: "リソースマップの Route tables の列。VPC → Route tables（ルートテーブル）→ Routes（ルート）のタブで行を見る。",
+    src: "https://docs.aws.amazon.com/vpc/latest/userguide/configure-subnets.html",
+  },
+};
+
+// 通り道。stop: true の最後の箱は「届かない」
+const SCENARIOS = [
+  {
+    since: "A1", title: "▶ 外 → 表の区画",
+    steps: [
+      ["internet", "インターネットから、VPC に向かって出発します。"],
+      ["igw", "正門（インターネットゲートウェイ）から敷地に入ります。"],
+      ["rtpub", "表の区画の看板には「外 ↔ 正門」の行があります。だから行きも帰りも通れます。"],
+      ["pub1", "表の区画（パブリックサブネット）に着きました。", "reached"],
+    ],
+  },
+  {
+    since: "A1", title: "▶ 外 → 奥の区画",
+    steps: [
+      ["internet", "インターネットから、奥の区画に向かいます。"],
+      ["igw", "正門までは来ました。"],
+      ["rtpriv", "奥の区画の看板には「中 → local」の行しかありません。正門へ向かう行が無いので、外とは行き来できません。"],
+      ["priv1", "奥の区画（プライベートサブネット）には外から届きません。これが「プライベート」の意味です。", "stopped"],
+    ],
+  },
+  {
+    since: "A1", title: "▶ 表の区画 → 別の AZ の奥の区画",
+    steps: [
+      ["pub1", "AZ 1つ目の表の区画から出発します。"],
+      ["rtpub", "行き先は 10.0.… の住所（VPC の中）なので、看板の「中 → local」の行を使います。"],
+      ["vpc", "VPC は AZ をまたいで広がっているので、別の AZ でも同じ敷地の中です。"],
+      ["priv2", "AZ 2つ目の奥の区画に着きました。中どうしなら、正門を通らずに届きます。", "reached"],
+    ],
+  },
+];
+
+const ADDED = [
+  { id: "A1", parts: "リージョン・AZ ×2・VPC・パブリックサブネット ×2・プライベートサブネット ×2・インターネットゲートウェイ・ルートテーブル", file: "docs/03-aws/map/a01-frames.md" },
+];
+
+const GROWTH = [
+  { id: "A1", can: "構成図の大きな枠（リージョン・AZ・VPC・サブネット・正門）を、外側から順に読める", note: "" },
+];
+
+// ---- ここから下は描き方 ----
+const $ = (id) => document.getElementById(id);
+let current = "A1";
+let timer = null;
+const order = STEPS.map((s) => s.id);
+const upTo = (since) => order.indexOf(since) <= order.indexOf(current);
+const info = (id) => (typeof PARTS[id] === "string" ? PARTS[PARTS[id]] : PARTS[id]);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+function renderSteps() {
+  $("steps").innerHTML = "";
+  STEPS.forEach((s) => {
+    const b = document.createElement("button");
+    b.textContent = s.title;
+    b.disabled = !s.ready;
+    if (!s.ready) b.title = "教材ができたら描き足します";
+    b.setAttribute("aria-pressed", String(s.id === current));
+    b.onclick = () => { current = s.id; render(); };
+    $("steps").appendChild(b);
+  });
+}
+
+function renderDiagram() {
+  document.querySelectorAll(".part").forEach((el) => {
+    const since = el.dataset.since;
+    el.classList.toggle("gone", !upTo(since));
+    // 札は「親の箱も新しい」ときは付けない（外側の1枚だけに付けて、うるさくしない）
+    const parent = el.parentElement.closest(".part");
+    const parentNew = parent && parent.dataset.since === current;
+    el.classList.toggle("new", since === current && !parentNew);
+  });
+}
+
+function showDetail(id) {
+  const p = info(id);
+  document.querySelectorAll(".part").forEach((el) => el.classList.toggle("selected", el.dataset.id === id));
+  const link = p.src ? `<a href="${esc(p.src)}" target="_blank" rel="noopener">${esc(p.src)}</a>` : "—";
+  $("detail").innerHTML = `
+    <h3>${esc(p.name)}</h3>
+    <dl>
+      <dt>正式名称</dt><dd>${esc(p.formal)}</dd>
+      <dt>かみくだくと</dt><dd>${esc(p.plain)}</dd>
+      <dt>たとえ（チェーン店を出す）</dt><dd>${esc(p.analogy)}</dd>
+      <dt>💰 料金</dt><dd>${esc(p.cost)}</dd>
+      <dt>🔎 どこで見る</dt><dd>${esc(p.where)}</dd>
+      ${p.quote ? `<dt>公式の言葉</dt><dd>${esc(p.quote)}</dd>` : ""}
+      <dt>根拠</dt><dd>${link}</dd>
+    </dl>`;
+}
+
+function clearRun() {
+  clearTimeout(timer);
+  document.querySelectorAll(".part").forEach((el) => el.classList.remove("on-path", "reached", "stopped"));
+}
+
+function run(sc) {
+  clearRun();
+  let i = 0;
+  const tick = () => {
+    if (i >= sc.steps.length) return;
+    const [id, text, end] = sc.steps[i];
+    document.querySelectorAll(`.part[data-id="${id}"]`).forEach((el) => el.classList.add(end || "on-path"));
+    $("msg").textContent = `${i + 1}/${sc.steps.length} ${text}`;
+    i += 1;
+    timer = setTimeout(tick, 1600);
+  };
+  tick();
+}
+
+function renderScenarios() {
+  $("scenarios").innerHTML = "";
+  SCENARIOS.filter((s) => upTo(s.since)).forEach((s) => {
+    const b = document.createElement("button");
+    b.textContent = s.title;
+    b.onclick = () => run(s);
+    $("scenarios").appendChild(b);
+  });
+  const c = document.createElement("button");
+  c.textContent = "光を消す";
+  c.onclick = () => { clearRun(); $("msg").textContent = "箱をクリックするか、「▶」のボタンを押してください。"; };
+  $("scenarios").appendChild(c);
+}
+
+function renderTables() {
+  $("added").innerHTML = ADDED.map((a) => `<tr><td>${a.id}</td><td>${esc(a.parts)}</td><td><code>${esc(a.file)}</code></td></tr>`).join("");
+  $("growth").innerHTML = GROWTH.map((g) => `<tr><td>${g.id}</td><td>${esc(g.can)}</td><td>${esc(g.note) || '<span class="sub">（回を終えたら書く）</span>'}</td></tr>`).join("");
+}
+
+function render() {
+  clearRun();
+  renderSteps();
+  renderDiagram();
+  renderScenarios();
+  renderTables();
+}
+
+document.querySelectorAll(".part").forEach((el) => {
+  el.addEventListener("click", (e) => { e.stopPropagation(); showDetail(el.dataset.id); });
+});
+$("reveal").onclick = () => { $("cover").hidden = true; };
+render();
+</script>
+</body>
+</html>
